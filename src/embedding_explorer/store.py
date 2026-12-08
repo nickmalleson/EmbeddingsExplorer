@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING, Iterator
 import numpy as np
 import pandas as pd
 import rasterio
-from rasterio.enums import Resampling
 from rasterio.windows import Window
 
 from .config import data_dir
@@ -155,6 +154,8 @@ class LoadedEmbeddings:
 class EmbeddingRaster:
     """A complete stored raster plus its metadata."""
 
+    DECIMATE_STRIP_ROWS = 256  # rows per full-resolution read when decimating (~130 MB for England 80 m)
+
     def __init__(self, path: Path, meta: dict):
         from .sources import get_source
 
@@ -189,7 +190,22 @@ class EmbeddingRaster:
         with rasterio.open(self.path) as ds:
             if out_shape is None:
                 return ds.read(window=window)
-            return ds.read(window=window, out_shape=(ds.count, *out_shape), resampling=Resampling.nearest)
+            # Not ds.read(out_shape=...): GDAL's resampled reads take ~100 s on large 64-band pixel-interleaved
+            # files (London 10 m) against ~2 s for a full read. Read full-resolution strips and pick the pixel
+            # nearest each output pixel centre instead (what GDAL's nearest resampling picks).
+            win = window or Window(0, 0, ds.width, ds.height)
+            row_off, col_off, h, w = int(win.row_off), int(win.col_off), int(win.height), int(win.width)
+            oh, ow = out_shape
+            rows = ((np.arange(oh) + 0.5) * h / oh).astype(int)
+            cols = ((np.arange(ow) + 0.5) * w / ow).astype(int)
+            out = np.empty((ds.count, oh, ow), dtype=ds.dtypes[0])
+            for r0 in range(0, h, self.DECIMATE_STRIP_ROWS):
+                r1 = min(r0 + self.DECIMATE_STRIP_ROWS, h)
+                sel = (rows >= r0) & (rows < r1)
+                if sel.any():
+                    strip = ds.read(window=Window(col_off, row_off + r0, w, r1 - r0))
+                    out[:, sel] = strip[:, rows[sel] - r0][:, :, cols]
+            return out
 
     def _iter_stored_strips(self, rows: int) -> Iterator[tuple[Window, np.ndarray, np.ndarray]]:
         with rasterio.open(self.path) as ds:

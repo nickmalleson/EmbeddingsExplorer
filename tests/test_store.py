@@ -76,3 +76,21 @@ def test_list_downloaded(tmp_data_dir):
     make_raster("t", DATA, G)
     df = list_downloaded()
     assert df[["source", "year", "area", "resolution"]].values.tolist() == [["fake", 2025, "t", 10]]
+
+
+def test_decimated_read_picks_nearest_pixels_without_gdal_resampling(tmp_data_dir, monkeypatch):
+    # GDAL's resampled reads take ~100 s on large 64-band pixel-interleaved files (London 10 m) versus
+    # ~2 s for a full read, so decimated reads must be built from full-resolution reads.
+    import rasterio.io
+
+    data = np.random.default_rng(0).integers(-100, 100, (4, 300, 70)).astype(np.int8)
+    r = make_raster("big", data, Grid(BNG, 10, 400000, 433000, 70, 300))
+    calls = []
+    real_read = rasterio.io.DatasetReader.read
+    monkeypatch.setattr(rasterio.io.DatasetReader, "read",
+                        lambda self, *a, **k: calls.append(k) or real_read(self, *a, **k))
+    out = r.read_stored(out_shape=(100, 20))
+    rows = ((np.arange(100) + 0.5) * 300 / 100).astype(int)
+    cols = ((np.arange(20) + 0.5) * 70 / 20).astype(int)
+    assert np.array_equal(out, data[:, rows][:, :, cols])
+    assert calls and not any("out_shape" in k for k in calls)
