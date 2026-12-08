@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -21,6 +22,7 @@ import numpy as np
 import rasterio
 import requests
 from rasterio.enums import Resampling
+from rasterio.errors import RasterioIOError
 from rasterio.vrt import WarpedVRT
 from rasterio.warp import transform_bounds
 from rasterio.windows import Window
@@ -53,6 +55,12 @@ GDAL_ENV = {
 }
 
 BLOCK_SIZE = 1024  # target-grid pixels per download block side
+
+# Parallel download threads. Each thread already makes several parallel range requests
+# (GDAL_NUM_THREADS); with ~8 threads the mirror drops connections (response_code=0).
+DEFAULT_WORKERS = 3
+# Seconds to wait before re-trying a block after a transient read failure (then give up).
+RETRY_DELAYS = (2, 5, 15)
 
 # Lookup table for de-quantisation, indexed by the int8 value viewed as uint8
 _q = np.arange(256, dtype=np.uint8).view(np.int8).astype(np.float64)
@@ -107,6 +115,16 @@ def warp_block(urls: list[str], grid: Grid, window: Window, overview_level: int 
             fill = (out == nodata).all(axis=0) & (a != nodata).all(axis=0)
             out[:, fill] = a[:, fill]
     return out
+
+
+def _with_retries(read):
+    """Call `read()`, retrying after RETRY_DELAYS on read errors (e.g. a dropped HTTP range request)."""
+    for delay in RETRY_DELAYS:
+        try:
+            return read()
+        except RasterioIOError:
+            time.sleep(delay)
+    return read()  # last attempt: let the error propagate
 
 
 @register
@@ -171,7 +189,7 @@ class AlphaEarthSource(EmbeddingSource):
         return sum(int(w.width * w.height) for w in self._blocks(area, grid)) * self.n_bands
 
     def download(self, area, year: int, resolution: float, *, overwrite: bool = False,
-                 workers: int = 8, progress: bool = True, out_path: Path | None = None) -> Path:
+                 workers: int = DEFAULT_WORKERS, progress: bool = True, out_path: Path | None = None) -> Path:
         self.check_year(year)
         ol = overview_level(resolution)
         path = Path(out_path) if out_path else embedding_path(self.name, year, area.name, resolution)
@@ -189,7 +207,7 @@ class AlphaEarthSource(EmbeddingSource):
                 urls = self.tiles_for(bounds, year)
                 if not urls:
                     return win, None, urls
-                data = warp_block(urls, grid, win, overview_level=ol, nodata=self.nodata)
+                data = _with_retries(lambda: warp_block(urls, grid, win, overview_level=ol, nodata=self.nodata))
                 data[:, ~area.mask(grid, win)] = self.nodata  # clip to the boundary
                 return win, data, urls
 

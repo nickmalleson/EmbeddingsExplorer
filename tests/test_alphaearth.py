@@ -113,3 +113,48 @@ def test_download_end_to_end_with_local_tiles(tmp_data_dir, monkeypatch, tmp_pat
     inside = a.mask(r.grid)
     assert is_complete(p) and (stored[:, inside] != -128).all() and (stored[:, ~inside] == -128).all()
     assert not get_source("alphaearth").index_path.exists()  # offline: the tile index was never fetched
+
+
+def _flaky_setup(monkeypatch, tmp_path):
+    from embedding_explorer.sources import alphaearth as ae
+
+    x0, y0 = Transformer.from_crs(4326, 32630, always_xy=True).transform(-1.56, 53.79)
+    tile = make_bottom_up_tile(tmp_path / "t.tif", 32630, x0, y0, n=300)
+    monkeypatch.setattr(AlphaEarthSource, "tiles_for", lambda self, b, y: [str(tile)])
+    monkeypatch.setattr(ae, "RETRY_DELAYS", (0, 0, 0))
+    return ae, area_from_bbox("r", (-1.555, 53.792, -1.545, 53.798))
+
+
+def test_download_retries_transient_read_errors(tmp_data_dir, monkeypatch, tmp_path):
+    ae, area = _flaky_setup(monkeypatch, tmp_path)
+    real, calls = ae.warp_block, {"n": 0}
+
+    def flaky(*args, **kwargs):  # first read fails like a dropped HTTP range request
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise rasterio.errors.RasterioIOError("Read failed")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ae, "warp_block", flaky)
+    p = get_source("alphaearth").download(area, 2025, 10, progress=False)
+    assert is_complete(p) and calls["n"] >= 2
+
+
+def test_download_gives_up_after_retries_and_leaves_nothing(tmp_data_dir, monkeypatch, tmp_path):
+    ae, area = _flaky_setup(monkeypatch, tmp_path)
+
+    def broken(*args, **kwargs):
+        raise rasterio.errors.RasterioIOError("Read failed")
+
+    monkeypatch.setattr(ae, "warp_block", broken)
+    with pytest.raises(rasterio.errors.RasterioIOError):
+        get_source("alphaearth").download(area, 2025, 10, progress=False)
+    assert not embedding_path("alphaearth", 2025, "r", 10).exists()
+
+
+def test_default_workers_is_modest():
+    # Root cause of failed downloads: ~8 workers x GDAL's parallel range requests overwhelm the
+    # mirror (connections fail with response_code=0). 3 workers: no failures, Leeds 10 m in ~35 s.
+    import inspect
+
+    assert inspect.signature(AlphaEarthSource.download).parameters["workers"].default <= 4

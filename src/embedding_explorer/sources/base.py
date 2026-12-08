@@ -49,7 +49,7 @@ class EmbeddingSource(ABC):
     @abstractmethod
     def download(
         self, area: Area, year: int, resolution: float, *, overwrite: bool = False,
-        workers: int = 8, progress: bool = True, out_path: Path | None = None,
+        workers: int = 3, progress: bool = True, out_path: Path | None = None,
     ) -> Path:
         """Write the stored raster for `area` on its target grid; skip if already complete."""
 
