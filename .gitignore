@@ -1,0 +1,12 @@
+# Downloaded and derived data never goes in git (copy it between machines by hand)
+data/
+# Per-machine settings (e.g. data_dir = "/Volumes/External/embeddings")
+settings.local.toml
+
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.DS_Store
+.idea/

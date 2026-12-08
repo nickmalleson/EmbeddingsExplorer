@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "embedding-explorer"
+version = "0.1.0"
+description = "Download and explore geospatial foundation-model embeddings (AlphaEarth, ...)"
+requires-python = ">=3.12"
+# Runtime dependencies are managed by conda (see environment.yml).
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["network: needs internet access (run with: pytest -m network)"]
+addopts = "-m 'not network'"

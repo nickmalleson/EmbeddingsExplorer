@@ -1,0 +1,36 @@
+# Conda environment for EmbeddingExplorer.
+# Create:  conda env create -f environment.yml
+# Update:  conda env update -n embedding-explorer -f environment.yml
+# Only Python is pinned so the file works on any Mac (Apple silicon or Intel).
+name: embedding-explorer
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - numpy
+  - pandas
+  - geopandas
+  - pyarrow
+  - rasterio
+  - shapely
+  - pyproj
+  - scikit-learn
+  - umap-learn
+  - joblib
+  - matplotlib
+  - requests
+  - tqdm
+  - jupyterlab
+  - ipykernel
+  - ipywidgets
+  - ipyleaflet
+  - leafmap
+  - localtileserver
+  - pytest
+  - nbconvert
+  - nbformat
+  - nbclient
+  - pip
+  - pip:
+      # Install this repo's package in editable mode so notebooks can `import embedding_explorer`
+      - -e .
