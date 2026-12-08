@@ -5,7 +5,7 @@
 ## 1. Intent
 
 The owner wants a personal toolkit for looking at **geospatial foundation-model (GeoFM) embeddings** — starting with
-Google DeepMind's **AlphaEarth** annual satellite embeddings — so he can see **how similar or different places are**
+Google DeepMind's **AlphaEarth** annual satellite embeddings — so they can see **how similar or different places are**
 according to the embeddings. The first use is visual exploration of pixels over England; other analyses will follow
 later, so the code must be reusable beyond the two notebooks built now.
 
@@ -59,7 +59,7 @@ re-downloading.
 - Conda environment **`embedding-explorer`** (already created with core packages: numpy, pandas, geopandas, pyarrow,
   rasterio 1.5 / GDAL 3.13, shapely, pyproj, scikit-learn, matplotlib, jupyterlab, ipykernel, ipywidgets, tqdm,
   requests). The builder adds the rest and writes it all into `environment.yml`.
-- Local git repo only; **The owner will create the GitHub remote and push** himself. The builder must not create remotes or
+- Local git repo only; **The owner will create the GitHub remote and push** themselves. The builder must not create remotes or
   push.
 - AlphaEarth licence is **CC-BY 4.0**; the attribution sentence *"The AlphaEarth Foundations Satellite Embedding
   dataset is produced by Google and Google DeepMind."* must appear in the README and on the map's attribution.
