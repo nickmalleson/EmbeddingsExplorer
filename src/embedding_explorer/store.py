@@ -40,6 +40,11 @@ def is_complete(tif: Path) -> bool:
     return Path(tif).exists() and metadata_path(tif).exists()
 
 
+def downloaded_areas(source: str, year: int, areas) -> list[tuple[str, float]]:
+    """The (area, resolution) pairs from `areas` whose embeddings are completely on disk, in order."""
+    return [(a, r) for a, r in areas if is_complete(embedding_path(source, year, a, r))]
+
+
 def _is_nan(value) -> bool:
     return isinstance(value, float) and math.isnan(value)
 

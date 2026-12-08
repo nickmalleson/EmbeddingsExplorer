@@ -220,14 +220,18 @@ class AlphaEarthSource(EmbeddingSource):
                              nodata=self.nodata, metadata=metadata) as writer:
             pool = ThreadPoolExecutor(max_workers=workers)
             try:
-                futures = [pool.submit(work, w) for w in blocks]
-                bar = tqdm(total=len(futures), desc=f"{area.name} {resolution:g} m", unit="block",
+                # A set, not a list: each finished future is dropped once written, so its block is freed
+                # and peak memory stays at a few blocks rather than the whole area.
+                pending = {pool.submit(work, w) for w in blocks}
+                bar = tqdm(total=len(pending), desc=f"{area.name} {resolution:g} m", unit="block",
                            disable=not progress)
-                for fut in as_completed(futures):
+                for fut in as_completed(pending):
+                    pending.discard(fut)
                     win, data, urls = fut.result()
                     tiles_used.update(urls)
                     if data is not None:
                         writer.write(win, data)
+                    del fut, data
                     bar.update(1)
                 bar.close()
             finally:

@@ -94,3 +94,18 @@ def test_decimated_read_picks_nearest_pixels_without_gdal_resampling(tmp_data_di
     cols = ((np.arange(20) + 0.5) * 70 / 20).astype(int)
     assert np.array_equal(out, data[:, rows][:, :, cols])
     assert calls and not any("out_shape" in k for k in calls)
+
+
+def test_downloaded_areas_lists_only_complete(tmp_data_dir):
+    from embedding_explorer.store import downloaded_areas
+
+    make_raster("t", DATA, G)
+    assert downloaded_areas("fake", 2025, [("t", 10), ("missing", 10)]) == [("t", 10)]
+
+
+def test_committed_notebook_outputs_hide_home_folder():
+    # The repo goes to GitHub: committed outputs must not show the owner's account name in paths.
+    from pathlib import Path
+
+    text = (Path(__file__).parents[1] / "notebooks" / "01_download_embeddings.ipynb").read_text()
+    assert "/Users/" not in text and "/home/" not in text

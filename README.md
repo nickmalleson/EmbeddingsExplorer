@@ -72,7 +72,8 @@ is regenerated or re-downloaded automatically. A download only counts as complet
 "bradford": AreaSpec("bradford", "Bradford", "Local_Authority_Districts_December_2024_Boundaries_UK_BGC", "LAD24CD='E08000032'"),
 ```
 
-Then add `("bradford", 10)` to `AREAS` in the notebooks. For any other shape, use
+Then add `("bradford", 10)` to `AREAS` in both notebooks. Leave `REFERENCE` in notebook 02 alone: the new area is
+coloured with the existing shared colours, so maps you have already made keep their colours. For any other shape, use
 `area_from_file("myarea", "boundary.gpkg")` or `area_from_bbox("myarea", (west, south, east, north))`. Both save
 the boundary under `data/boundaries/`, so after that `"myarea"` works like a named area.
 

@@ -158,3 +158,32 @@ def test_default_workers_is_modest():
     import inspect
 
     assert inspect.signature(AlphaEarthSource.download).parameters["workers"].default <= 4
+
+
+def test_download_does_not_keep_finished_blocks(tmp_data_dir, monkeypatch, tmp_path):
+    # Review: finished blocks stayed referenced by the futures list until the end, so peak memory was the
+    # whole area; a large 10 m area would not fit in 16 GB.
+    import gc
+    import weakref
+
+    ae, area = _flaky_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(ae, "BLOCK_SIZE", 16)
+    refs, peak, real = [], [0], ae.warp_block
+
+    def tracked(*args, **kwargs):
+        out = real(*args, **kwargs)
+        refs.append(weakref.ref(out))
+        return out
+
+    real_write = ae.EmbeddingWriter.write
+
+    def write(self, win, data):
+        gc.collect()
+        peak[0] = max(peak[0], sum(r() is not None for r in refs))
+        return real_write(self, win, data)
+
+    monkeypatch.setattr(ae, "warp_block", tracked)
+    monkeypatch.setattr(ae.EmbeddingWriter, "write", write)
+    get_source("alphaearth").download(area, 2025, 10, progress=False, workers=1)
+    n_blocks = len(get_source("alphaearth")._blocks(area, area.grid(10)))
+    assert n_blocks > 10 and peak[0] <= 3

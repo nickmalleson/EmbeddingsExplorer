@@ -72,3 +72,30 @@ def test_view_for_bounds_fits_area():
     (lat, lon), z = view_for_bounds(-6.4, 49.9, 1.8, 55.8)  # England
     assert z == 6 and 49.9 < lat < 55.8 and -6.4 < lon < 1.8
     assert view_for_bounds(-1.80, 53.70, -1.29, 53.95)[1] == 11  # Leeds
+
+
+def test_switching_area_drops_old_similarity(ex, tmp_data_dir):
+    # Review I2: after switching area, moving the Sim. range slider brought back the old area's layer.
+    g2 = Grid(BNG, 10, 440000, 434000, 30, 30)
+    make_raster("b", np.random.default_rng(3).integers(-100, 100, (4, 30, 30)).astype(np.int8), g2)
+    gpd.GeoDataFrame(geometry=[box(*g2.bounds)], crs=27700).to_file(tmp_data_dir / "boundaries" / "b.gpkg")
+    ex2 = Explorer("fake", 2025, areas=(("a", 10), ("b", 10)), reference=REF, use_tile_server=False)
+    ex2.handle_click(*_latlon(430205, 433795))
+    old_file = ex2._sim_file
+    ex2.select_area("b")
+    ex2.controls["sim_range"].value = (0.1, 0.9)
+    assert ex2.similarity_layer is None and ex2.marker not in ex2.map.layers
+    assert not old_file.exists()
+
+
+def test_notebook_02_keeps_shared_colours_fixed():
+    # Review I1: adding an area to AREAS must not refit the shared colours (spec 13.1), and a machine
+    # with only some areas must still use the copied reducer.
+    import json
+    from pathlib import Path
+
+    nb = json.loads((Path(__file__).parents[1] / "notebooks" / "02_explore_embeddings.ipynb").read_text())
+    src = "\n".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
+    assert "REFERENCE = " in src and "reference=AREAS" not in src
+    assert src.count("reference=REFERENCE") >= 2  # get_reducer and Explorer
+    assert "downloaded_areas(" in src  # only areas on disk are processed

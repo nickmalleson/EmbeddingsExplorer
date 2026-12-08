@@ -30,7 +30,7 @@ from .grid import BNG
 from .reduce import DEFAULT_REFERENCE, get_reducer, rgb_path, write_rgb_raster
 from .similarity import cosine_similarity_map, query_vector, similarity_path, write_similarity_raster
 from .sources import get_source
-from .store import EmbeddingRaster, embedding_path, is_complete
+from .store import EmbeddingRaster, downloaded_areas
 
 COLOUR_OPTIONS = [
     ("PCA – shared colours", ("pca", "shared")),
@@ -148,7 +148,7 @@ class Explorer:
         self._tiles_requested = use_tile_server  # None = try the tile server, fall back to overlays
         self._use_tiles = use_tile_server
 
-        present = [(a, r) for a, r in areas if is_complete(embedding_path(source, year, a, r))]
+        present = downloaded_areas(source, year, areas)
         if not present:
             wanted = ", ".join(f"{a} {r:g}m" for a, r in areas)
             raise FileNotFoundError(
@@ -283,9 +283,15 @@ class Explorer:
         self.loaded = None
         self.similarity = None
         gc.collect()
-        if self.similarity_layer is not None and self.similarity_layer in self.map.layers:
-            self.map.remove(self.similarity_layer)
-        self.similarity_layer = None
+        # Forget the previous area's similarity completely (layer, file, marker), or a later slider change
+        # would redraw it over the new area.
+        for layer in (self.similarity_layer, self.marker):
+            if layer is not None and layer in self.map.layers:
+                self.map.remove(layer)
+        self.similarity_layer = self.marker = None
+        if self._sim_file is not None:
+            self._sim_file.unlink(missing_ok=True)
+            self._sim_file = None
         self._say(status=f"Loading {area.label}…", click="", hover="", legend="")
         self._raster = EmbeddingRaster.open(self.source_name, self.year, name, self._res[name])
         self.loaded = self._raster.load_valid()
