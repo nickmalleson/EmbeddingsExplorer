@@ -15,6 +15,7 @@ dependencies:
   - rasterio
   - shapely
   - pyproj
+  - scipy
   - scikit-learn
   - umap-learn
   - joblib
