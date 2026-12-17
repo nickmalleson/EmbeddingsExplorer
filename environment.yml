@@ -1,12 +1,13 @@
 # Conda environment for EmbeddingExplorer.
 # Create:  conda env create -f environment.yml
 # Update:  conda env update -n embedding-explorer -f environment.yml
-# Only Python is pinned so the file works on any Mac (Apple silicon or Intel).
+# Only Python is pinned so the file works on any Mac (Apple silicon or Intel). Python 3.13 is needed by BEAHIV.
+# BEAHIV (the hex grid) is pinned to a commit because its cell-id layout has changed between versions.
 name: embedding-explorer
 channels:
   - conda-forge
 dependencies:
-  - python=3.12
+  - python=3.13
   - numpy
   - pandas
   - geopandas
@@ -34,3 +35,5 @@ dependencies:
   - pip:
       # Install this repo's package in editable mode so notebooks can `import embedding_explorer`
       - -e .
+      # BEAHIV hex grid (not on PyPI), pinned to a commit: https://github.com/safer-streets/beahiv
+      - beahiv @ git+https://github.com/safer-streets/beahiv@766808b4f83a951dc5ddd38fce341e9a1316aaa9
