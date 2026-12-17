@@ -111,8 +111,6 @@ Boundaries: Office for National Statistics, licensed under the Open Government L
 
 ## Use of AI
 
-This repository was largely written by AI (Claude Opus, via Claude Code). We set out what we wanted, made the
-design decisions, and checked the results; Claude wrote the design document, the plan, the code, the tests and
-the notebooks, and we reviewed and amended them. So, unlike our earlier repositories where we wrote the code
-with some help from AI, here Claude wrote the code and we checked it, not the other way round. The design and
-plan are in `docs/superpowers/` for anyone who wants to see how it was put together.
+This repository was largely written by AI (Claude Opus, via Claude Code). Nick has checked and used the notebooks,
+but barely read the underlying code. The design and plan are in `docs/superpowers/` for anyone who wants to see how 
+it was put together.
