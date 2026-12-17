@@ -99,3 +99,26 @@ def test_notebook_02_keeps_shared_colours_fixed():
     assert "REFERENCE = " in src and "reference=AREAS" not in src
     assert src.count("reference=REFERENCE") >= 2  # get_reducer and Explorer
     assert "downloaded_areas(" in src  # only areas on disk are processed
+
+
+G2 = Grid(BNG, 10, 431000, 434000, 30, 30)
+
+
+def _write_area(tmp_data_dir, name, grid, seed):
+    rng = np.random.default_rng(seed)
+    make_raster(name, rng.integers(-100, 100, (4, grid.height, grid.width)).astype(np.int8), grid)
+    (tmp_data_dir / "boundaries").mkdir(exist_ok=True)
+    gpd.GeoDataFrame(geometry=[box(*grid.bounds)], crs=27700).to_file(tmp_data_dir / "boundaries" / f"{name}.gpkg")
+
+
+def test_start_area_option(tmp_data_dir):
+    _write_area(tmp_data_dir, "a", G, 2)
+    _write_area(tmp_data_dir, "b", G2, 3)
+    ex2 = Explorer("fake", 2025, areas=(("a", 10), ("b", 10)), reference=REF, use_tile_server=False, area="b")
+    assert ex2.current_area == "b" and ex2.controls["area"].value == "b"
+
+
+def test_missing_start_area_falls_back_with_notice(tmp_data_dir):
+    _write_area(tmp_data_dir, "a", G, 2)
+    ex = Explorer("fake", 2025, areas=(("a", 10),), reference=REF, use_tile_server=False, area="zz")
+    assert ex.current_area == "a" and "not on this computer" in ex.readout.value

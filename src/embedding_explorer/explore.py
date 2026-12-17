@@ -13,6 +13,7 @@ import itertools
 import math
 from functools import lru_cache
 from pathlib import Path
+from typing import ClassVar
 
 import ipyleaflet
 import ipywidgets as W
@@ -27,7 +28,7 @@ from rasterio.warp import calculate_default_transform
 
 from .areas import AREA_SPECS, get_area
 from .grid import BNG
-from .reduce import DEFAULT_REFERENCE, get_reducer, rgb_path, write_rgb_raster
+from .reduce import DEFAULT_REFERENCE, Reducer, get_reducer, rgb_path, write_rgb_raster
 from .similarity import cosine_similarity_map, query_vector, similarity_path, write_similarity_raster
 from .sources import get_source
 from .store import EmbeddingRaster, downloaded_areas
@@ -134,12 +135,18 @@ def _area_label(name: str) -> str:
 class Explorer:
     """Interactive map: embedding colours for one area at a time, plus a similarity layer on click.
 
-    Display it in a notebook with `Explorer(...).show()`.
+    Display it in a notebook with `Explorer(...).show()`. It starts on `area` if that is downloaded, otherwise
+    on the first downloaded area in `areas`.
+
+    Subclasses (e.g. `HexExplorer`) change what is shown through the hooks `_after_load`, `_colour_file`
+    and `_click_similarity`.
     """
+
+    CLICK_PROMPT: ClassVar[str] = "click the map to see how similar every place is to the clicked spot."
 
     def __init__(self, source: str = "alphaearth", year: int = 2025, areas=DEFAULT_REFERENCE, *,
                  reference=DEFAULT_REFERENCE, method: str = "pca", colour_mode: str = "shared",
-                 use_tile_server: bool | None = None, colormap: str = "magma"):
+                 use_tile_server: bool | None = None, colormap: str = "magma", area: str | None = None):
         self.source_name, self.year = source, year
         self.source = get_source(source)
         self.reference = tuple(tuple(r) for r in reference)
@@ -173,7 +180,11 @@ class Explorer:
 
         self._build_map()
         self._build_controls()
-        self.select_area(present[0][0])
+        start = area if area in self._res else present[0][0]
+        if area is not None and area != start:
+            self._say(notice=f"<i>{_area_label(area)} is not on this computer; "
+                             f"showing {self._areas[start].label} instead.</i>")
+        self.select_area(start)
 
     # ---- construction -------------------------------------------------------------------------
     def _build_map(self) -> None:
@@ -295,13 +306,14 @@ class Explorer:
         self._say(status=f"Loading {area.label}…", click="", hover="", legend="")
         self._raster = EmbeddingRaster.open(self.source_name, self.year, name, self._res[name])
         self.loaded = self._raster.load_valid()
+        self._after_load()
         self._show_rgb()
         self.map.center, self.map.zoom = view_for_bounds(*area.bounds_wgs84())
         if self.controls["area"].value != name:
             self._updating = True
             self.controls["area"].value = name
             self._updating = False
-        self._say(status=f"{area.label}: click the map to see how similar every place is to the clicked spot.")
+        self._say(status=f"{area.label}: {self.CLICK_PROMPT}")
 
     def set_colours(self, method: str, mode: str) -> None:
         """Switch colour scheme, e.g. ("pca", "shared") or ("pca", "self")."""
@@ -326,10 +338,7 @@ class Explorer:
             self.mode = "self"
             rname, reducer = get_reducer(self.source_name, self.year, self.method, mode="self",
                                          area=name, resolution=res)
-        path = rgb_path(self.source_name, self.year, name, res, rname)
-        if not path.exists():
-            self._say(status=f"Computing colours for {self._areas[name].label} (first time only)…")
-            write_rgb_raster(self._raster, reducer, rname, progress=False)
+        path = self._colour_file(rname, reducer)
         self.rgb_path = path
         layer = self._make_layer(path, name=f"Embedding colours ({self.method.upper()})",
                                  opacity=self.controls["rgb_opacity"].value)
@@ -337,6 +346,27 @@ class Explorer:
         self.rgb_layer = layer
         self.controls["colour_label"].value = self._colour_label()
         self._apply_opacity()
+
+    # ---- hooks for subclasses ----------------------------------------------------------------------
+    def _after_load(self) -> None:
+        """Called after an area's embeddings are loaded into `self.loaded`, before its colours are shown."""
+
+    def _colour_file(self, reducer_name: str, reducer: Reducer) -> Path:
+        """The RGBA GeoTIFF to show as the colour layer (made the first time it is needed)."""
+        name, res = self.current_area, self._res[self.current_area]
+        path = rgb_path(self.source_name, self.year, name, res, reducer_name)
+        if not path.exists():
+            self._say(status=f"Computing colours for {self._areas[name].label} (first time only)…")
+            write_rgb_raster(self._raster, reducer, reducer_name, progress=False)
+        return path
+
+    def _click_similarity(self, x: float, y: float) -> tuple[np.ndarray, str] | None:
+        """Similarity of every pixel to the clicked point (x, y), plus text for the readout; None if no data there."""
+        radius = self.controls["radius"].value
+        q = query_vector(self.loaded, x, y, radius_m=radius)
+        if q is None:
+            return None
+        return cosine_similarity_map(self.loaded, q), (f" (mean of {radius} m radius)" if radius else "")
 
     def handle_click(self, lat: float, lon: float) -> None:
         """Compare every pixel of the current area with the clicked place."""
@@ -348,12 +378,12 @@ class Explorer:
             self.marker.location = (lat, lon)
         label = self._areas[self.current_area].label
         x, y = lonlat_to_xy(lon, lat, self.loaded.grid.crs)
-        q = query_vector(self.loaded, x, y, radius_m=self.controls["radius"].value)
-        if q is None:
+        result = self._click_similarity(x, y)
+        if result is None:
             self._say(click=f"Clicked {lat:.4f}, {lon:.4f}: <b>No embedding data here</b> "
                             f"(outside {label} or no data).")
             return
-        self.similarity = cosine_similarity_map(self.loaded, q)
+        self.similarity, detail = result
         lo, hi = np.nanpercentile(self.similarity, [2, 98])
         self._updating = True
         self.controls["sim_range"].value = (round(float(lo), 2), round(float(hi), 2))
@@ -369,10 +399,7 @@ class Explorer:
         r, c = self.loaded.grid.rowcol(x, y)
         at = self.similarity[r, c] if self.loaded.grid.contains(r, c) else np.nan
         at_text = f"{at:.2f}" if np.isfinite(at) else "–"
-        radius = self.controls["radius"].value
-        self._say(click=f"Clicked {lat:.4f}, {lon:.4f}"
-                        + (f" (mean of {radius} m radius)" if radius else "")
-                        + f" · similarity at click: {at_text}")
+        self._say(click=f"Clicked {lat:.4f}, {lon:.4f}{detail} · similarity at click: {at_text}")
 
     def _show_similarity_layer(self) -> None:
         if self._sim_file is None or not self._sim_file.exists():
