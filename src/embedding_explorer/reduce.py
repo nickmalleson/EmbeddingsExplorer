@@ -22,6 +22,7 @@ from rasterio.enums import Resampling
 from tqdm.auto import tqdm
 
 from .config import data_dir
+from .grid import Grid
 from .store import EmbeddingRaster, embedding_path, is_complete
 
 DEFAULT_REFERENCE: tuple[tuple[str, float], ...] = (("england", 80), ("leeds", 10), ("london", 10))
@@ -154,6 +155,20 @@ def rgb_path(source: str, year: int, area: str, resolution: float, reducer_name:
     return data_dir() / "derived" / source / str(year) / f"{area}_{resolution:g}m__{reducer_name}_rgb.tif"
 
 
+def _rgba_profile(grid: Grid) -> dict:
+    """GeoTIFF creation options for an RGBA raster ready for tile serving (alpha 0 = no data)."""
+    return dict(driver="GTiff", width=grid.width, height=grid.height, count=4, dtype="uint8",
+                crs=grid.crs, transform=grid.transform, tiled=True, blockxsize=512, blockysize=512,
+                compress="ZSTD", photometric="RGB", alpha="YES", BIGTIFF="IF_SAFER")
+
+
+def _add_rgba_overviews(dst, grid: Grid) -> None:
+    factors = [f for f in RGB_OVERVIEWS if min(grid.width, grid.height) // f >= 1]
+    if factors:
+        dst.build_overviews(factors, Resampling.average)
+        dst.update_tags(ns="rio_overview", resampling="average")
+
+
 def write_rgb_raster(raster: EmbeddingRaster, reducer: Reducer, reducer_name: str, *,
                      overwrite: bool = False, progress: bool = True) -> Path:
     """Write an RGBA GeoTIFF (alpha 0 = no data) with overviews, ready for tile serving."""
@@ -164,11 +179,7 @@ def write_rgb_raster(raster: EmbeddingRaster, reducer: Reducer, reducer_name: st
     partial = path.with_name(path.name + ".partial")
     g = raster.grid
     rows = 256
-    with rasterio.open(
-        partial, "w", driver="GTiff", width=g.width, height=g.height, count=4, dtype="uint8",
-        crs=g.crs, transform=g.transform, tiled=True, blockxsize=512, blockysize=512,
-        compress="ZSTD", photometric="RGB", alpha="YES", BIGTIFF="IF_SAFER",
-    ) as dst:
+    with rasterio.open(partial, "w", **_rgba_profile(g)) as dst:
         strips = raster.iter_strips(rows=rows)
         for win, vecs, valid in tqdm(strips, total=math.ceil(g.height / rows), disable=not progress,
                                      desc=f"colours {raster.area}", unit="strip"):
@@ -177,12 +188,40 @@ def write_rgb_raster(raster: EmbeddingRaster, reducer: Reducer, reducer_name: st
                 rgba[:3, valid] = reducer.to_rgb(vecs).T
                 rgba[3, valid] = 255
             dst.write(rgba, window=win)
-        factors = [f for f in RGB_OVERVIEWS if min(g.width, g.height) // f >= 1]
-        if factors:
-            dst.build_overviews(factors, Resampling.average)
-            dst.update_tags(ns="rio_overview", resampling="average")
+        _add_rgba_overviews(dst, g)
     os.replace(partial, path)
     return path
+
+
+def write_rgba_raster(rgba: np.ndarray, grid: Grid, path: Path) -> Path:
+    """Write a (4, h, w) uint8 RGBA image on `grid` as a GeoTIFF with overviews (same format as write_rgb_raster)."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial = path.with_name(path.name + ".partial")
+    with rasterio.open(partial, "w", **_rgba_profile(grid)) as dst:
+        dst.write(np.asarray(rgba, dtype=np.uint8))
+        _add_rgba_overviews(dst, grid)
+    os.replace(partial, path)
+    return path
+
+
+def plot_rgb_raster(path, ax=None, boundary=None, title: str | None = None, max_size: int = 1500):
+    """Static map of an RGB(A) GeoTIFF, read at reduced resolution (from its overviews)."""
+    import matplotlib.pyplot as plt
+
+    if ax is None:
+        _, ax = plt.subplots(figsize=(8, 8))
+    with rasterio.open(path) as src:
+        f = max(1, math.ceil(max(src.width, src.height) / max_size))
+        img = src.read(out_shape=(src.count, max(1, src.height // f), max(1, src.width // f)))  # uses the overviews
+        b = src.bounds
+    ax.imshow(img.transpose(1, 2, 0), extent=(b.left, b.right, b.bottom, b.top), interpolation="nearest")
+    if boundary is not None:
+        boundary.boundary.plot(ax=ax, color="black", linewidth=0.5)
+    if title:
+        ax.set_title(title)
+    ax.set_axis_off()
+    return ax
 
 
 def quicklook(raster: EmbeddingRaster, reducer: Reducer | None = None, *, max_pixels: int = 1_500_000,

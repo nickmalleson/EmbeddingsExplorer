@@ -76,3 +76,19 @@ def test_quicklook_returns_axes(tmp_data_dir):
 def test_umap_reducer_smoke():
     r = R.UMAPReducer().fit(X[:500])
     assert r.transform(X[:50]).shape == (50, 3)
+
+
+def test_write_rgba_raster_round_trips(tmp_data_dir):
+    g = Grid(BNG, 10, 0, 640, 64, 64)
+    rgba = np.random.default_rng(0).integers(0, 256, (4, 64, 64)).astype(np.uint8)
+    p = R.write_rgba_raster(rgba, g, tmp_data_dir / "x.tif")
+    with rasterio.open(p) as src:
+        assert np.array_equal(src.read(), rgba) and src.overviews(1) and src.transform == g.transform
+        assert src.crs.to_epsg() == 27700
+    assert not list(tmp_data_dir.glob("*.partial"))
+
+
+def test_plot_rgb_raster_returns_axes(tmp_data_dir):
+    g = Grid(BNG, 10, 0, 640, 64, 64)
+    p = R.write_rgba_raster(np.full((4, 64, 64), 255, np.uint8), g, tmp_data_dir / "y.tif")
+    assert R.plot_rgb_raster(p).images
