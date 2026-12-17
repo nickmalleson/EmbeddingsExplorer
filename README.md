@@ -5,6 +5,11 @@ starts with Google DeepMind's **AlphaEarth Foundations** annual satellite embedd
 has a 64-number vector summarising what satellites saw there during the year. The notebooks map these vectors
 as RGB colours and let you click anywhere to see which other places the model thinks are similar.
 
+![AlphaEarth 2025 embeddings for England (80 m), Leeds (10 m) and Greater London (10 m), shown as RGB colours](docs/images/embedding_colours.jpg)
+
+*AlphaEarth 2025 embeddings reduced to three colours with one PCA shared by all three maps, so a colour means
+the same thing everywhere (built-up areas, for example, come out orange). Made with notebook 02.*
+
 The code is a small Python package (`embedding_explorer`) so that later analyses (clustering, zonal statistics,
 change over time, ...) can reuse the same loaders, and so that other embedding sources (e.g. Tessera) can be
 added without changing the notebooks.
