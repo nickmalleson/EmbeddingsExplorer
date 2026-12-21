@@ -212,15 +212,25 @@ def hex_raster_path(source: str, year: int, area: str, resolution: float, tag: s
     return data_dir() / "derived" / source / str(year) / "hexes" / f"{area}_{resolution:g}m_{tag}.tif"
 
 
-def plot_hexes(hexes: HexEmbeddings, rgb: np.ndarray, ax=None, boundary=None, title: str | None = None):
-    """Static map of whole hexes coloured with per-hex RGB (n, 3) uint8."""
+def plot_hexes(hexes: HexEmbeddings, rgb: np.ndarray, ax=None, boundary=None, title: str | None = None,
+               max_polygons: int = 100_000):
+    """Static map of whole hexes coloured with per-hex RGB (n, 3) uint8.
+
+    With more than `max_polygons` hexes (small sizes), drawing each hexagon would take minutes and many GB,
+    so the hexes are painted onto the pixel grid and shown as an image instead.
+    """
     import matplotlib.pyplot as plt
 
     if ax is None:
         _, ax = plt.subplots(figsize=(8, 8))
-    colours = np.asarray(rgb) / 255
-    # Edges drawn in each hex's own colour, or anti-aliasing leaves pale seams between neighbouring hexes
-    hexes.geodataframe().plot(ax=ax, color=colours, edgecolor=colours, linewidth=0.3)
+    if len(hexes) > max_polygons:
+        rgba = np.moveaxis(hexes.rgba(rgb), 0, -1)  # (h, w, 4), transparent where there is no data
+        xmin, ymin, xmax, ymax = hexes.grid.bounds
+        ax.imshow(rgba, extent=(xmin, xmax, ymin, ymax), interpolation="nearest")
+    else:
+        colours = np.asarray(rgb) / 255
+        # Edges drawn in each hex's own colour, or anti-aliasing leaves pale seams between neighbouring hexes
+        hexes.geodataframe().plot(ax=ax, color=colours, edgecolor=colours, linewidth=0.3)
     if boundary is not None:
         boundary.boundary.plot(ax=ax, color="black", linewidth=0.5)
     ax.set_title(title or hexes.hexgrid.label)

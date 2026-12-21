@@ -121,3 +121,9 @@ def test_summary_mentions_count_and_size(emb):
 def test_hex_raster_path(tmp_data_dir):
     p = hex_raster_path("fake", 2025, "a", 10, "bh100eef_x_1")
     assert p == tmp_data_dir / "derived" / "fake" / "2025" / "hexes" / "a_10m_bh100eef_x_1.tif"
+
+
+def test_plot_hexes_draws_an_image_when_there_are_too_many_hexes(emb):
+    hexes = aggregate(emb, HG)
+    ax = plot_hexes(hexes, np.zeros((len(hexes), 3), np.uint8), max_polygons=len(hexes) - 1)
+    assert ax.images and not ax.collections
