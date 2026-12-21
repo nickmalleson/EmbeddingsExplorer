@@ -26,14 +26,25 @@ jupyter lab
 ```
 
 The environment installs this repo as an editable package (`pip install -e .`), so `import embedding_explorer`
-works from any notebook. No logins or API keys are needed.
+works from any notebook. It also installs [BEAHIV](https://github.com/safer-streets/beahiv) (the hex grid) from GitHub,
+which needs Python 3.13. No logins or API keys are needed.
+
+**Upgrading from the Python 3.12 environment** (made before the hex section was added): recreate it once.
+
+```bash
+conda env remove -n embedding-explorer
+conda env create -f environment.yml
+```
+
+Saved colours (`data/reducers/`) from the old environment still work. UMAP colours saved under Python 3.12 can't be
+loaded under 3.13, so they are fitted again automatically the first time (about 30 s; the colours come out the same).
 
 ## Notebooks
 
 | Notebook | What it does |
 |---|---|
 | `notebooks/01_download_embeddings.ipynb` | Downloads AlphaEarth 2025 embeddings for **England at 80 m**, **Leeds** (local authority district) at **10 m** and **Greater London** at **10 m**. Reads Google's Cloud-Optimised GeoTIFFs from the public [Source Cooperative mirror](https://source.coop/tge-labs/aef), fetching only the parts that cover each area. Everything is reprojected to the British National Grid (EPSG:27700) and clipped to the ONS boundaries. Shows a quick-look map of each area. Downloads already on disk are skipped. |
-| `notebooks/02_explore_embeddings.ipynb` | Reduces the 64 dimensions to RGB with PCA, fitted once on all three areas so that colours mean the same everywhere. Opens an **interactive map** (satellite / OpenStreetMap basemap, embedding colours, and a **click-to-compare similarity layer**). Includes a worked example (how similar is every 80 m square of England to the area around Leeds Town Hall?) and an optional UMAP section. |
+| `notebooks/02_explore_embeddings.ipynb` | Reduces the 64 dimensions to RGB with PCA, fitted once on all three areas so that colours mean the same everywhere. Opens an **interactive map** (satellite / OpenStreetMap basemap, embedding colours, and a **click-to-compare similarity layer**). Includes a worked example (how similar is every 80 m square of England to the area around Leeds Town Hall?), a **hex section** that averages the embeddings into equal-area [BEAHIV](https://github.com/safer-streets/beahiv) hexagons (by default the Safer Streets grid: 350 m across, for Greater London) with a static map and a hex version of the explorer whose hex size can be changed on the fly, and an optional UMAP section. |
 
 Approximate sizes and times on a fast home connection: Leeds 300 MB (1 min), Greater London 880 MB (2 min),
 England 80 m 1.1 GB (6 min). Notebook 01 is committed with its outputs. Notebook 02 is committed without outputs
@@ -49,7 +60,7 @@ data/
   reducers/<source>/<year>/*.joblib                      # fitted PCA/UMAP colour models          <- copy
   boundaries/<area>.gpkg                                 # area boundaries (re-downloaded if missing)
   sources/alphaearth/aef_index.parquet                   # AlphaEarth tile index (re-downloaded if missing)
-  derived/...                                            # RGB rasters and similarity maps (regenerated)
+  derived/...                                            # RGB rasters, similarity and hex maps (regenerated)
 ```
 
 To keep the data somewhere else (e.g. an external disk), either set an environment variable
@@ -110,6 +121,8 @@ pytest -m network   # also tests real reads from the AlphaEarth mirror and the O
 ## Attribution
 
 The AlphaEarth Foundations Satellite Embedding dataset is produced by Google and Google DeepMind. (CC-BY 4.0)
+
+Hex grid: [BEAHIV](https://github.com/safer-streets/beahiv), © The Safer Streets Researchers (MIT licence).
 
 Boundaries: Office for National Statistics, licensed under the Open Government Licence v3.0. Contains OS data
 © Crown copyright and database right.

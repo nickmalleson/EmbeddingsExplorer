@@ -218,7 +218,9 @@ def plot_hexes(hexes: HexEmbeddings, rgb: np.ndarray, ax=None, boundary=None, ti
 
     if ax is None:
         _, ax = plt.subplots(figsize=(8, 8))
-    hexes.geodataframe().plot(ax=ax, color=np.asarray(rgb) / 255, linewidth=0)
+    colours = np.asarray(rgb) / 255
+    # Edges drawn in each hex's own colour, or anti-aliasing leaves pale seams between neighbouring hexes
+    hexes.geodataframe().plot(ax=ax, color=colours, edgecolor=colours, linewidth=0.3)
     if boundary is not None:
         boundary.boundary.plot(ax=ax, color="black", linewidth=0.5)
     ax.set_title(title or hexes.hexgrid.label)
