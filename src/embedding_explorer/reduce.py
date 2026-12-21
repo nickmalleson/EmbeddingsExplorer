@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import math
 import os
+import warnings
 from abc import ABC, abstractmethod
 from datetime import datetime, timezone
 from pathlib import Path
@@ -127,16 +128,23 @@ def get_reducer(source: str, year: int, method: str = "pca", *, mode: str = "sha
         raise ValueError(f"mode must be 'shared' or 'self', not '{mode}'")
 
     path = reducer_path(source, year, name)
+    unloadable = ""
     if path.exists() and not refit:
-        return name, joblib.load(path)["reducer"]
+        try:
+            return name, joblib.load(path)["reducer"]
+        except Exception as e:  # e.g. saved under another Python version (UMAP's numba code is tied to it)
+            unloadable = f"The saved '{name}' colours could not be loaded ({type(e).__name__}: {e}). "
 
     missing = [f"{a} {r:g}m" for a, r in areas if not is_complete(embedding_path(source, year, a, r))]
     if missing:
         raise FileNotFoundError(
-            f"Cannot fit the '{name}' colours: no {source} {year} embeddings for {', '.join(missing)}. "
+            f"{unloadable}Cannot fit the '{name}' colours: no {source} {year} embeddings for {', '.join(missing)}. "
             "Copy data/embeddings/ and data/reducers/ from a machine that has them, "
             "or run notebook 01 to download them."
         )
+    if unloadable:
+        warnings.warn(unloadable + "Fitting them again with the same seed and data, so they should come out the same.",
+                      stacklevel=2)
     n = n_per_area or DEFAULT_N_PER_AREA[method]
     samples = [EmbeddingRaster.open(source, year, a, r).sample(n, seed=seed) for a, r in areas]
     reducer = REDUCERS[method](seed=seed).fit(np.concatenate(samples))

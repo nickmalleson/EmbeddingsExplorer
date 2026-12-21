@@ -92,3 +92,22 @@ def test_plot_rgb_raster_returns_axes(tmp_data_dir):
     g = Grid(BNG, 10, 0, 640, 64, 64)
     p = R.write_rgba_raster(np.full((4, 64, 64), 255, np.uint8), g, tmp_data_dir / "y.tif")
     assert R.plot_rgb_raster(p).images
+
+
+def test_get_reducer_refits_a_saved_file_that_cannot_be_loaded(tmp_data_dir):
+    ref = _two_areas()
+    name, r = R.get_reducer("fake", 2025, reference=ref, n_per_area=200)
+    path = R.reducer_path("fake", 2025, name)
+    path.write_bytes(b"saved by another Python version")
+    with pytest.warns(UserWarning, match="could not be loaded"):
+        name2, r2 = R.get_reducer("fake", 2025, reference=ref, n_per_area=200)
+    assert np.allclose(r2.transform(X[:5, :4]), r.transform(X[:5, :4]))  # the same colours (same seed)
+    R.get_reducer("fake", 2025, reference=ref, n_per_area=200)  # re-saved: loads without a warning
+
+
+def test_unloadable_reducer_without_reference_data_is_clear(tmp_data_dir):
+    path = R.reducer_path("fake", 2025, "pca3_ref-a10m+c10m")
+    path.parent.mkdir(parents=True)
+    path.write_bytes(b"garbage")
+    with pytest.raises(FileNotFoundError, match="could not be loaded"):
+        R.get_reducer("fake", 2025, reference=(("a", 10), ("c", 10)))
